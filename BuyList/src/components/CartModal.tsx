@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Platform, StyleSheet } from 'react-native';
+import { Modal, View, Text, ScrollView, TouchableOpacity, TextInput, Platform, StyleSheet } from 'react-native';
 import { Product } from '../constants/buyListData';
 
 interface CartModalProps {
@@ -24,33 +24,50 @@ export function CartModal({
   const [deliveryType, setDeliveryType] = useState<'В магазине' | 'Доставка'>('В магазине');
   const [address, setAddress] = useState('');
   const [paymentType, setPaymentType] = useState<'Картой' | 'Наличными'>('Картой');
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
   const cartProducts = products.filter((p) => cart[p.id]);
 
   const handleApplyPromo = () => {
     if (promoInput.trim().toUpperCase() === 'SALE15') {
       onSetDiscount(true);
-      Alert.alert('Успех', 'Промокод SALE15 применён! Скидка 15%');
+      setNotice({ text: '✅ Промокод SALE15 применён! Скидка 15%', isError: false });
     } else {
       onSetDiscount(false);
-      Alert.alert('Неверный код', 'Попробуйте промокод SALE15');
+      setNotice({ text: '⚠️ Неверный промокод. Попробуйте SALE15', isError: true });
     }
   };
 
   const handleCopy = () => {
+    if (cartProducts.length === 0) return;
     const lines = cartProducts.map((p) => `${p.icon} ${p.name} (${cart[p.id]} шт) — ${p.price * cart[p.id]} ₽`);
     const text = `Мой список BuyList:\n${lines.join('\n')}\nИтого: ${finalTotal} ₽`;
     if (Platform.OS === 'web' && navigator?.clipboard) navigator.clipboard.writeText(text);
-    Alert.alert('📋 Скопировано', text);
+    setNotice({ text: '📋 Список скопирован в буфер обмена!', isError: false });
   };
 
   const submitOrder = () => {
-    if (cartProducts.length === 0) return;
-    if (isOverBudget) return Alert.alert('Недостаточно средств', 'Пополните кошелёк');
-    if (deliveryType === 'Доставка' && !address.trim()) return Alert.alert('Ошибка', 'Введите адрес доставки');
+    if (cartProducts.length === 0) {
+      setNotice({ text: '⚠️ Добавьте хотя бы один товар в список', isError: true });
+      return;
+    }
+    if (isOverBudget) {
+      setNotice({ text: '⚠️ Недостаточно средств на балансе! Пополните кошелёк.', isError: true });
+      return;
+    }
+    if (deliveryType === 'Доставка' && !address.trim()) {
+      setNotice({ text: '⚠️ Укажите адрес доставки', isError: true });
+      return;
+    }
+    setNotice(null);
     onCheckout(deliveryType === 'Доставка' ? `Доставка (${address})` : 'В магазине', paymentType);
     setCheckedItems({});
     setPromoInput('');
+  };
+
+  const handleClose = () => {
+    setNotice(null);
+    onClose();
   };
 
   return (
@@ -58,6 +75,15 @@ export function CartModal({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <Text style={styles.title}>Мой список покупок</Text>
+
+          {notice && (
+            <View style={[styles.noticeBox, notice.isError ? styles.noticeErr : styles.noticeOk]}>
+              <Text style={[styles.noticeText, { color: notice.isError ? '#B91C1C' : '#15803D' }]}>
+                {notice.text}
+              </Text>
+            </View>
+          )}
+
           <ScrollView style={{ maxHeight: 200, marginVertical: 8 }}>
             {cartProducts.length === 0 ? (
               <Text style={styles.empty}>Список пока пуст</Text>
@@ -115,7 +141,7 @@ export function CartModal({
               <Text style={styles.whiteText}>Оплатить и сохранить чек</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}><Text style={styles.closeText}>Закрыть</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose}><Text style={styles.closeText}>Закрыть</Text></TouchableOpacity>
         </View>
       </View>
     </Modal>
@@ -125,7 +151,11 @@ export function CartModal({
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 },
   card: { backgroundColor: '#FFF', borderRadius: 16, padding: 16 },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
+  title: { fontSize: 18, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 },
+  noticeBox: { padding: 9, borderRadius: 8, marginBottom: 8, borderWidth: 1 },
+  noticeErr: { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' },
+  noticeOk: { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' },
+  noticeText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
   empty: { color: '#64748B', textAlign: 'center', marginVertical: 20 },
   itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderColor: '#F1F5F9' },
   itemName: { fontSize: 13, color: '#0F172A' },

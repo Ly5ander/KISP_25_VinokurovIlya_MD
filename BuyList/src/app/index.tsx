@@ -155,7 +155,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F7FA' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', padding: 16, backgroundColor: '#FFF' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', padding: 16, paddingTop: 75, backgroundColor: '#FFF' },
   title: { fontSize: 22, fontWeight: 'bold', color: '#1E293B' },
   subtitle: { fontSize: 12, color: '#64748B' },
   balanceText: { fontSize: 15, fontWeight: '700', marginBottom: 4 },

@@ -10,13 +10,47 @@ interface WalletModalProps {
 
 export function WalletModal({ visible, balance, onClose, onUpdateBalance }: WalletModalProps) {
   const [customAmount, setCustomAmount] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleDeposit = (amount: number) => {
+    setErrorMsg('');
+    onUpdateBalance((b) => b + amount);
+  };
+
+  const handleWithdraw = (amount: number) => {
+    if (amount > balance) {
+      setErrorMsg(`⚠️ Недостаточно средств! На балансе всего ${balance} ₽.`);
+      return;
+    }
+    setErrorMsg('');
+    onUpdateBalance((b) => b - amount);
+  };
 
   const handleCustom = (isAdd: boolean) => {
     const val = Number(customAmount);
-    if (val > 0) {
-      onUpdateBalance((b) => (isAdd ? b + val : Math.max(0, b - val)));
+    if (!val || val <= 0) {
+      setErrorMsg('⚠️ Введите корректную сумму больше 0 ₽');
+      return;
+    }
+    if (isAdd) {
+      setErrorMsg('');
+      onUpdateBalance((b) => b + val);
+      setCustomAmount('');
+    } else {
+      if (val > balance) {
+        setErrorMsg(`⚠️ Нельзя списать ${val} ₽ — на балансе только ${balance} ₽!`);
+        return;
+      }
+      setErrorMsg('');
+      onUpdateBalance((b) => b - val);
       setCustomAmount('');
     }
+  };
+
+  const handleClose = () => {
+    setErrorMsg('');
+    setCustomAmount('');
+    onClose();
   };
 
   return (
@@ -26,18 +60,20 @@ export function WalletModal({ visible, balance, onClose, onUpdateBalance }: Wall
           <Text style={styles.title}>Управление кошельком</Text>
           <Text style={styles.balance}>Текущий баланс: {balance} ₽</Text>
 
+          {errorMsg ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.quickRow}>
             {[500, 1000].map((amt) => (
-              <TouchableOpacity key={`+${amt}`} style={styles.btnPlus} onPress={() => onUpdateBalance((b) => b + amt)}>
+              <TouchableOpacity key={`+${amt}`} style={styles.btnPlus} onPress={() => handleDeposit(amt)}>
                 <Text style={styles.btnText}>+{amt} ₽</Text>
               </TouchableOpacity>
             ))}
             {[500, 1000].map((amt) => (
-              <TouchableOpacity
-                key={`-${amt}`}
-                style={styles.btnMinus}
-                onPress={() => onUpdateBalance((b) => Math.max(0, b - amt))}
-              >
+              <TouchableOpacity key={`-${amt}`} style={styles.btnMinus} onPress={() => handleWithdraw(amt)}>
                 <Text style={styles.btnText}>-{amt} ₽</Text>
               </TouchableOpacity>
             ))}
@@ -48,7 +84,10 @@ export function WalletModal({ visible, balance, onClose, onUpdateBalance }: Wall
             placeholder="Произвольная сумма ₽"
             keyboardType="numeric"
             value={customAmount}
-            onChangeText={setCustomAmount}
+            onChangeText={(text) => {
+              setCustomAmount(text);
+              if (errorMsg) setErrorMsg('');
+            }}
           />
 
           <View style={styles.actionRow}>
@@ -60,7 +99,7 @@ export function WalletModal({ visible, balance, onClose, onUpdateBalance }: Wall
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose}>
             <Text style={styles.closeText}>Закрыть</Text>
           </TouchableOpacity>
         </View>
@@ -72,8 +111,10 @@ export function WalletModal({ visible, balance, onClose, onUpdateBalance }: Wall
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 },
   card: { backgroundColor: '#FFF', borderRadius: 16, padding: 16 },
-  title: { fontSize: 18, fontWeight: 'bold', marginBottom: 10, color: '#0F172A' },
+  title: { fontSize: 18, fontWeight: 'bold', marginBottom: 8, color: '#0F172A' },
   balance: { fontSize: 16, fontWeight: '600', marginBottom: 12, color: '#2563EB' },
+  errorBox: { backgroundColor: '#FEE2E2', padding: 10, borderRadius: 8, marginBottom: 12, borderWidth: 1, borderColor: '#FCA5A5' },
+  errorText: { color: '#B91C1C', fontSize: 13, fontWeight: '600', textAlign: 'center' },
   quickRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
   btnPlus: { flex: 1, backgroundColor: '#DCFCE7', padding: 8, borderRadius: 8, alignItems: 'center' },
   btnMinus: { flex: 1, backgroundColor: '#FEE2E2', padding: 8, borderRadius: 8, alignItems: 'center' },

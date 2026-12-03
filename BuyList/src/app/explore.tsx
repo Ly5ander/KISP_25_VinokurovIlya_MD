@@ -1,12 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TextInput, TouchableOpacity, SafeAreaView, ScrollView, Switch } from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TextInput,
+  TouchableOpacity,
+  SafeAreaView,
+  ScrollView,
+  Switch,
+  Image,
+  Platform,
+} from 'react-native';
 import { AuthForm, UserProfile } from '../components/AuthForm';
+
+const AVATAR_PRESETS = ['🧑‍💻', '😎', '🦊', '🐱', '🐼', '🦁', '🚀', '💎'];
 
 export default function ProfileScreen() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
-  // Загрузка профиля из памяти браузера при запуске
   useEffect(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const savedUser = localStorage.getItem('buylist_user');
@@ -14,16 +27,43 @@ export default function ProfileScreen() {
     }
   }, []);
 
-  // Сохранение профиля при входе или редактировании
   const handleSaveUser = (updatedUser: UserProfile | null) => {
     setUser(updatedUser);
     if (typeof window !== 'undefined' && window.localStorage) {
       if (updatedUser) {
         localStorage.setItem('buylist_user', JSON.stringify(updatedUser));
+        const rawAccounts = localStorage.getItem('buylist_accounts');
+        if (rawAccounts) {
+          const accounts = JSON.parse(rawAccounts);
+          if (accounts[updatedUser.email]) {
+            accounts[updatedUser.email] = { ...accounts[updatedUser.email], ...updatedUser };
+            localStorage.setItem('buylist_accounts', JSON.stringify(accounts));
+          }
+        }
       } else {
         localStorage.removeItem('buylist_user');
       }
     }
+  };
+
+  const handlePickImageWeb = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = (e: any) => {
+      const file = e.target?.files?.[0];
+      if (!file || !user) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          handleSaveUser({ ...user, avatar: reader.result });
+          setShowAvatarPicker(false);
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   };
 
   if (!user) {
@@ -36,19 +76,63 @@ export default function ProfileScreen() {
     );
   }
 
+  const isImageAvatar = user.avatar && user.avatar.startsWith('data:image');
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.profileContainer}>
         <View style={styles.profileHeader}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user.name[0]?.toUpperCase() || 'U'}</Text>
-          </View>
+          <TouchableOpacity style={styles.avatar} onPress={() => setShowAvatarPicker(!showAvatarPicker)}>
+            {isImageAvatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>
+                {user.avatar ? user.avatar : user.name[0]?.toUpperCase() || 'U'}
+              </Text>
+            )}
+            <View style={styles.cameraBadge}>
+              <Text style={{ fontSize: 10 }}>📷</Text>
+            </View>
+          </TouchableOpacity>
+
           <View style={{ flex: 1 }}>
             <Text style={styles.userName}>{user.name}</Text>
             <Text style={styles.userEmail}>{user.email}</Text>
-            <Text style={styles.userStatus}>Статус: Покупатель BuyList</Text>
+            <TouchableOpacity onPress={() => setShowAvatarPicker(!showAvatarPicker)}>
+              <Text style={styles.changeAvatarLink}>
+                {showAvatarPicker ? 'Скрыть выбор аватарки' : 'Изменить аватарку'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
+
+        {showAvatarPicker && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Выберите аватарку</Text>
+            <View style={styles.presetsRow}>
+              <TouchableOpacity
+                style={styles.presetBtn}
+                onPress={() => { handleSaveUser({ ...user, avatar: '' }); setShowAvatarPicker(false); }}
+              >
+                <Text style={{ fontWeight: 'bold', color: '#2563EB' }}>{user.name[0]?.toUpperCase() || 'А'}</Text>
+              </TouchableOpacity>
+              {AVATAR_PRESETS.map((emoji) => (
+                <TouchableOpacity
+                  key={emoji}
+                  style={styles.presetBtn}
+                  onPress={() => { handleSaveUser({ ...user, avatar: emoji }); setShowAvatarPicker(false); }}
+                >
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {Platform.OS === 'web' && (
+              <TouchableOpacity style={styles.uploadBtn} onPress={handlePickImageWeb}>
+                <Text style={styles.uploadBtnText}>📁 Загрузить своё фото с компьютера</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         <View style={styles.card}>
           <View style={styles.cardHeader}>
@@ -92,13 +176,19 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F7FA' },
-  profileContainer: { padding: 16 },
+  profileContainer: { padding: 16, paddingTop: 75 },
   profileHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', padding: 16, borderRadius: 14, marginBottom: 16, borderWidth: 1, borderColor: '#E2E8F0' },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-  avatarText: { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
+  avatar: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center', marginRight: 14, position: 'relative' },
+  avatarImage: { width: 62, height: 62, borderRadius: 31 },
+  avatarText: { color: '#FFF', fontSize: 26, fontWeight: 'bold' },
+  cameraBadge: { position: 'absolute', bottom: -2, right: -2, backgroundColor: '#FFF', width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#CBD5E1' },
   userName: { fontSize: 18, fontWeight: 'bold', color: '#0F172A' },
   userEmail: { fontSize: 13, color: '#64748B' },
-  userStatus: { fontSize: 11, color: '#16A34A', fontWeight: '600', marginTop: 2 },
+  changeAvatarLink: { fontSize: 12, color: '#2563EB', fontWeight: '600', marginTop: 4 },
+  presetsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  presetBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#CBD5E1' },
+  uploadBtn: { marginTop: 12, backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: '#BFDBFE' },
+  uploadBtnText: { color: '#2563EB', fontWeight: '600', fontSize: 13 },
   card: { backgroundColor: '#FFF', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },

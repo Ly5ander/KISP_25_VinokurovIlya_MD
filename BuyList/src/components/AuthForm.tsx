@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 
 export interface UserProfile {
   name: string;
@@ -8,6 +8,11 @@ export interface UserProfile {
   defaultAddress: string;
   monthlyBudget: string;
   notifyOverBudget: boolean;
+  avatar?: string;
+}
+
+interface StoredAccount extends UserProfile {
+  password: string;
 }
 
 interface AuthFormProps {
@@ -20,25 +25,62 @@ export function AuthForm({ onSuccess }: AuthFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert('Ошибка', 'Заполните Email и пароль');
-      return;
-    }
-    if (isRegisterMode && !name.trim()) {
-      Alert.alert('Ошибка', 'Введите ваше имя для регистрации');
+    setErrorMsg('');
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password.trim()) {
+      setErrorMsg('⚠️ Заполните Email и пароль');
       return;
     }
 
-    onSuccess({
-      name: isRegisterMode ? name.trim() : 'Илья Винокуров',
-      email: email.trim(),
-      phone: phone.trim() || '+7 (999) 000-00-00',
-      defaultAddress: 'г. Якутск, ул. Ленина, д. 1',
-      monthlyBudget: '15000',
-      notifyOverBudget: true,
-    });
+    let accounts: Record<string, StoredAccount> = {};
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = localStorage.getItem('buylist_accounts');
+      if (raw) accounts = JSON.parse(raw);
+    }
+
+    if (isRegisterMode) {
+      if (!name.trim()) {
+        setErrorMsg('⚠️ Введите ваше имя для регистрации');
+        return;
+      }
+
+      const newAccount: StoredAccount = {
+        name: name.trim(),
+        email: cleanEmail,
+        phone: phone.trim() || 'Не указан',
+        password: password.trim(),
+        defaultAddress: 'г. Якутск, ул. Ленина, д. 1',
+        monthlyBudget: '15000',
+        notifyOverBudget: true,
+        avatar: '',
+      };
+
+      accounts[cleanEmail] = newAccount;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('buylist_accounts', JSON.stringify(accounts));
+      }
+
+      const { password: _, ...profile } = newAccount;
+      onSuccess(profile);
+    } else {
+      const existing = accounts[cleanEmail];
+      if (!existing) {
+        setErrorMsg('⚠️ Аккаунт с таким Email не найден. Сначала зарегистрируйтесь!');
+        return;
+      }
+      if (existing.password !== password.trim()) {
+        setErrorMsg('⚠️ Неверный пароль!');
+        return;
+      }
+
+      const { password: _, ...profile } = existing;
+      onSuccess(profile);
+    }
+
     setPassword('');
   };
 
@@ -51,15 +93,27 @@ export function AuthForm({ onSuccess }: AuthFormProps) {
       </Text>
 
       <View style={styles.switchRow}>
-        <TouchableOpacity style={[styles.switchBtn, isRegisterMode && styles.activeTab]} onPress={() => setIsRegisterMode(true)}>
+        <TouchableOpacity
+          style={[styles.switchBtn, isRegisterMode && styles.activeTab]}
+          onPress={() => { setIsRegisterMode(true); setErrorMsg(''); }}
+        >
           <Text style={[styles.switchText, isRegisterMode && styles.activeText]}>Регистрация</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.switchBtn, !isRegisterMode && styles.activeTab]} onPress={() => setIsRegisterMode(false)}>
+        <TouchableOpacity
+          style={[styles.switchBtn, !isRegisterMode && styles.activeTab]}
+          onPress={() => { setIsRegisterMode(false); setErrorMsg(''); }}
+        >
           <Text style={[styles.switchText, !isRegisterMode && styles.activeText]}>Вход</Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
+        {errorMsg ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         {isRegisterMode && (
           <>
             <Text style={styles.label}>Ваше имя</Text>
@@ -82,7 +136,7 @@ export function AuthForm({ onSuccess }: AuthFormProps) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { padding: 20, justifyContent: 'center', flexGrow: 1 },
+  wrapper: { padding: 20, paddingTop: 75, justifyContent: 'center', flexGrow: 1 },
   logo: { fontSize: 48, textAlign: 'center', marginBottom: 8 },
   title: { fontSize: 22, fontWeight: 'bold', textAlign: 'center', color: '#0F172A' },
   subtitle: { fontSize: 13, textAlign: 'center', color: '#64748B', marginBottom: 20, marginTop: 4 },
@@ -92,6 +146,8 @@ const styles = StyleSheet.create({
   switchText: { fontWeight: '600', color: '#64748B' },
   activeText: { color: '#2563EB' },
   card: { backgroundColor: '#FFF', padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0' },
+  errorBox: { backgroundColor: '#FEE2E2', padding: 10, borderRadius: 8, marginBottom: 10, borderWidth: 1, borderColor: '#FCA5A5' },
+  errorText: { color: '#B91C1C', fontSize: 12, fontWeight: '600', textAlign: 'center' },
   label: { fontSize: 12, fontWeight: '600', color: '#475569', marginBottom: 4, marginTop: 8 },
   input: { backgroundColor: '#F8FAFC', padding: 11, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
   submitBtn: { backgroundColor: '#2563EB', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 18 },
